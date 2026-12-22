@@ -118,8 +118,13 @@
     if (id === "r_heiki") return 60000 >= 50000 ? 200 : 0;
     return taxOf(tab, amt);
   }
+  // 2026-12-24 以降の日の問題（と、日付の無い練習・とことん）だけ新しい選び肢の作り方にする（過去の日は変えない）
+  const FRESH_FROM = "2026-12-24";
+  const isFresh = (tag) => { const m = /\|(\d{4}-\d\d-\d\d):/.exec(String(tag || "")); return !m || m[1] >= FRESH_FROM; };
+
   function maker(id, lv, grp, tab, sent, lo, hi, step) {
-    return (R) => {
+    return (R, _lv, tag) => {
+      const fresh = isFresh(tag);
       const n = Math.floor((hi - lo) / step), amt = lo + ri(R, 0, n) * step, ans = answerOf(id, grp, tab, amt);
       const sentence = sent.replace("＄", man(amt));
       // 選び肢：答え・同じ表の前後の段・非課税・200円・軽減前の額（あれば）から4つ
@@ -133,7 +138,16 @@
       cand.delete(ans);
       // 足りないときは、小さい額から順に足す（どの問題も選び肢は4つ）
       for (const x of [0, 200, 400, 600, 1000, 2000]) { if ([...cand].filter((y) => y != null).length >= 3) break; if (x !== ans) cand.add(x); }
-      const wrong = pickN(R, [...cand].filter((x) => x != null).sort((a, b) => a - b), 3);
+      let wrong;
+      if (!fresh) wrong = pickN(R, [...cand].filter((x) => x != null).sort((a, b) => a - b), 3);
+      else {
+        // 2026-12-24 から：正解が大きさの何番目になるかを先に決め、その数だけ正解より小さい・大きいまちがいを選ぶ（正解がいつも真ん中にならないように）。足りない所は同じ表の段で補う
+        const pool = new Set([...cand].filter((x) => x != null));
+        for (const x of T) if (x !== ans) pool.add(x);
+        const lowV = [...pool].filter((v) => v < ans).sort((p, q) => p - q), highV = [...pool].filter((v) => v > ans).sort((p, q) => p - q);
+        const r = Math.min(Math.max(ri(R, 0, 3), 3 - highV.length), lowV.length);
+        wrong = [...pickN(R, lowV, r), ...pickN(R, highV, 3 - r)];
+      }
       const opts = shuffle(R, [ans, ...wrong]).map(label);
       return { type: "act", q: `${sentence}　印紙はいくら？`, opts, ans: label(ans), rev: false, full: `${sentence} → ${label(ans)}`, amt, tax: ans, v: `${amt}` };
     };
@@ -154,7 +168,7 @@
   function make(tag) {
     const [kind] = String(tag).split("|"), k = BY[kind];
     if (!k) return null;
-    const p = k.make(rng(seedOf(tag)), k.lv);
+    const p = k.make(rng(seedOf(tag)), k.lv, tag);
     return { tag, kind, lv: k.lv, name: k.name, look: k.look, key: k.key, why: k.why, grp: k.grp, gwhy: GRP_WHY[k.grp], media: MEDIA[k.col], src: k.src.map((s) => SRC[s]), ...p };
   }
   const keyOf = (P) => `${P.kind}:${P.q}:${P.opts.slice().sort().join("/")}`;
