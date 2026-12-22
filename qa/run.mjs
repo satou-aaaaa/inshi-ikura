@@ -93,6 +93,19 @@ const OKSRC = /^https:\/\/www\.nta\.go\.jp\/taxes\/shiraberu\/taxanswer\/inshi\/
   check("2026-12-24 以降の4択：正解が大きさの真ん中にある割合が、でたらめ（50%）＋25ポイント以下（真ん中を選ぶだけで当たらない）", n > 500 && mid / n <= 0.75, `${mid}/${n}`);
 }
 {
+  // おもしろさ（2026-12-22）：上級の22%が前の日の上級と同じ種類だった → 2026-12-24 以降の日は、前の2日の上級に出た種類を避ける。過去の日は変えない
+  const h = createHash("sha1");
+  for (let i = 0; i < 36; i++) { const d = new Date(Date.parse("2026-11-18") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); h.update(JSON.stringify([t, P.q, P.opts, P.ans])); } }
+  check("過去の日（2026-11-18〜12-23）の問題は、上級の選び方を直しても変わらない", h.digest("hex").slice(0, 16) === "6e7b207b187a20f8");
+  let n = 0, same = 0, prev1 = [], prev2 = [];
+  for (let i = 0; i < 365 * 3; i++) {
+    const d = new Date(Date.parse("2026-12-24") + i * 864e5).toISOString().slice(0, 10), ks = G.hardTags(d).map((t) => t.split("|")[0]);
+    if (i >= 2) { n++; if (ks.some((k) => prev1.includes(k) || prev2.includes(k))) same++; }
+    prev2 = prev1; prev1 = ks;
+  }
+  check("2026-12-24 以降の3年分：上級に、前の2日の上級と同じ種類が出ない", n > 1000 && same === 0, `${same}/${n}`);
+}
+{
   // 今日の5問・上級の組み方（3年分）
   const bad = [], cover = new Set(); let sameAsPrev = 0, prev = "";
   const d0 = Date.parse("2026-11-18");
