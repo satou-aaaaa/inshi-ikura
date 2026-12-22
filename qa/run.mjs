@@ -6,6 +6,7 @@ import { chromium } from "playwright";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { checkTransfer } from "./transfer-check.mjs";
@@ -80,6 +81,16 @@ const OKSRC = /^https:\/\/www\.nta\.go\.jp\/taxes\/shiraberu\/taxanswer\/inshi\/
   check("説明は110字以内・ヒントは45字・60字以内・1問は80字以内（やさしい日本語。一文を短く）", !longWhy.length && !longLook.length && !longOpt.length, longWhy.concat(longLook, longOpt.slice(0, 3)).join(","));
   check("出典は国税庁のタックスアンサー（No.7105・7108・7140・7141）だけ", Object.values(G.SRC).every(([n, u]) => OKSRC.test(u) && /^国税庁 タックスアンサー/.test(n)));
   check("2段目は7つとも使う", new Set(G.KINDS.map((k) => k.grp)).size === 7 && Object.keys(G.GROUPS).length === 7);
+}
+{
+  // おもしろさ（2026-12-22）：4択の正解が大きさの真ん中ばかりだった（1190問中243/268＝91%）→ 2026-12-24 以降の日は、正解の大きさの順をばらけさせた。過去の日は変えない
+  const h = createHash("sha1");
+  for (let i = 0; i < 36; i++) { const d = new Date(Date.parse("2026-11-18") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); h.update(JSON.stringify([t, P.q, P.opts, P.ans])); } }
+  check("過去の日（2026-11-18〜12-23）の問題は、選び肢の作り方を直しても変わらない", h.digest("hex").slice(0, 16) === "6e7b207b187a20f8");
+  let n = 0, mid = 0;
+  const num = (o) => Number(String(o).replace(/[^0-9]/g, "")) || 0;
+  for (let i = 0; i < 120; i++) { const d = new Date(Date.parse("2026-12-24") + i * 864e5).toISOString().slice(0, 10); for (const t of [...G.dailyTags(d), ...G.hardTags(d)]) { const P = G.make(t); const v = P.opts.map(num), a = num(P.ans); if (v.length !== 4) continue; n++; const r = [...v].sort((x, y) => x - y).indexOf(a); if (r > 0 && r < 3) mid++; } }
+  check("2026-12-24 以降の4択：正解が大きさの真ん中にある割合が、でたらめ（50%）＋25ポイント以下（真ん中を選ぶだけで当たらない）", n > 500 && mid / n <= 0.75, `${mid}/${n}`);
 }
 {
   // 今日の5問・上級の組み方（3年分）
